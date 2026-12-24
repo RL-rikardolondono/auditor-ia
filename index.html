@@ -283,7 +283,7 @@ var DEMO_DATA={empresa:JSON.parse(JSON.stringify(EMPRESA_DEMO)),contratos:JSON.p
 var PREGUNTAS_CYBER=cyberQ.map(function(x){return {q:x.q,m:x.m};});
 function gv(id){var el=document.getElementById(id);return el?el.value:'';}
 function guardar(){}
-function log(txt){bitacora.unshift({t:new Date().toLocaleString('es-CO'),u:(ROLES[ROL]||usuarioNombre||'Usuario'),txt:txt});if(bitacora.length>80)bitacora.pop();if(!DEMO&&window.NEON&&ENTIDAD_ID){try{window.NEON.from('bitacora').insert({entidad_id:ENTIDAD_ID,usuario:(usuarioNombre||ROLES[ROL]||''),accion:txt});}catch(e){}}}
+function log(txt){bitacora.unshift({t:new Date().toLocaleString('es-CO'),u:(ROLES[ROL]||usuarioNombre||'Usuario'),txt:txt});if(bitacora.length>80)bitacora.pop();if(!DEMO&&window.NEON&&ENTIDAD_ID){try{var _b=window.NEON.from('bitacora').insert({entidad_id:ENTIDAD_ID,usuario:(usuarioNombre||ROLES[ROL]||''),accion:txt});if(_b&&_b.then)_b.then(function(r){if(r&&r.error)console.error('bitacora no guardada',r.error);},function(e){console.error('bitacora',e);});}catch(e){console.error('bitacora',e);}}}
 
 var RANK={rojo:0,naranja:1,amarillo:2,ok:3};
 var SEV={rojo:{lbl:'Crítico',cls:'rojo',em:'⛔'},naranja:{lbl:'Alto',cls:'naranja',em:'🔶'},amarillo:{lbl:'Medio',cls:'amarillo',em:'⚠️'},ok:{lbl:'En orden',cls:'ok',em:'✓'}};
@@ -328,7 +328,7 @@ function N(){return window.NEON;}
 async function q(builder){var r=await builder;if(r&&typeof r==='object'&&('data' in r||'error' in r)){if(r.error)throw new Error((r.error&&(r.error.message||r.error.msg))||'Error de datos');return r.data;}return r;}
 async function rpc(fn,args){var r=await N().rpc(fn,args||{});if(r&&typeof r==='object'&&('data' in r||'error' in r)){if(r.error)throw new Error((r.error&&r.error.message)||'Error');return r.data;}return r;}
 function authErr(m){var el=document.getElementById('authErr');if(el)el.textContent=m||'';}
-function trad(e){var m=(e&&(e.message||e.msg))||String(e||'');if(/origin/i.test(m))return 'Dominio no autorizado todavía (configuración pendiente).';if(/(invalid|incorrect|wrong).*(credential|password|email)|credential|unauthorized|401/i.test(m))return 'Correo o contraseña incorrectos.';if(/exist|registered|already/i.test(m))return 'Ese correo ya está registrado. Inicie sesión.';if(/short|too short|at least|mínim|weak|debil/i.test(m))return 'La contraseña es muy corta: use al menos 8 caracteres.';if(/too many|rate|many attempts|demasiad/i.test(m))return 'Demasiados intentos. Espere unos minutos e intente de nuevo.';if(/network|fetch|failed/i.test(m))return 'Problema de conexión. Intente de nuevo.';return m;}
+function trad(e){var m=(e&&(e.message||e.msg))||String(e||'');if(/origin/i.test(m))return 'Dominio no autorizado todavía (configuración pendiente).';if(/(invalid|incorrect|wrong).*(credential|password|email)|invalid.?credential|bad.?credential/i.test(m))return 'Correo o contraseña incorrectos.';if(/unauthorized|401|jwt|token|expired|no session|sesi/i.test(m))return 'Su sesión expiró. Vuelva a iniciar sesión.';if(/exist|registered|already/i.test(m))return 'Ese correo ya está registrado. Inicie sesión.';if(/short|too short|at least|mínim|weak|debil/i.test(m))return 'La contraseña es muy corta: use al menos 8 caracteres.';if(/too many|rate|many attempts|demasiad/i.test(m))return 'Demasiados intentos. Espere unos minutos e intente de nuevo.';if(/network|fetch|failed/i.test(m))return 'Problema de conexión. Intente de nuevo.';return m;}
 
 /* ===================== Pantallas de ingreso ===================== */
 function arranque(){
@@ -414,17 +414,18 @@ async function cargarTodo(){try{
 }catch(err){console.error(err);authErr(trad(err));pantallaLogin();}}
 
 async function cargarDatos(){
+ window.__cargaErr=[];
  contratos=[];proyectos={};checklist=[];seg={};usuarios=[];bitacora=[];denuncias=[];planAnual=[];evidencias=[];cyberQ=PREGUNTAS_CYBER.map(function(p){return {q:p.q,m:p.m,a:'no',_uuid:null};});
- try{var cs=await q(N().from('contrato').select('*').eq('entidad_id',ENTIDAD_ID).order('creado'));contratos=(cs||[]).map(mapContrato);}catch(e){console.warn('contratos',e);}
- try{var ps=await q(N().from('proyecto').select('*').eq('entidad_id',ENTIDAD_ID));var byUuid={};contratos.forEach(function(c){byUuid[c._uuid]=c.id;});(ps||[]).forEach(function(p){var key=(p.contrato_id&&byUuid[p.contrato_id])?byUuid[p.contrato_id]:('P-'+String(p.id).slice(0,6));proyectos[key]={nombre:p.nombre,fisico:p.fisico,financiero:p.financiero,_uuid:p.id,presupuesto:p.presupuesto};});}catch(e){console.warn('proyectos',e);}
- try{var rs=await q(N().from('requisito').select('*').eq('entidad_id',ENTIDAD_ID));checklist=(rs||[]).map(function(r){return {t:r.titulo,d:r.detalle||'',req:r.obligatorio,on:r.cumplido,_uuid:r.id};});if(!checklist.length&&ROL==='control'){await sembrarRequisitos();}}catch(e){console.warn('requisitos',e);}
- try{var cy=await q(N().from('cyber_respuesta').select('*').eq('entidad_id',ENTIDAD_ID));var guard={};(cy||[]).forEach(function(r){guard[r.pregunta]={a:r.respuesta,_uuid:r.id};});cyberQ=PREGUNTAS_CYBER.map(function(p){var g=guard[p.q]||{};return {q:p.q,m:p.m,a:g.a||'no',_uuid:g._uuid||null};});}catch(e){console.warn('cyber',e);}
- try{var hs=await q(N().from('hallazgo_seg').select('*').eq('entidad_id',ENTIDAD_ID));(hs||[]).forEach(function(r){seg[r.clave]={estado:r.estado,resp:r.responsable||'',fecha:r.fecha_limite||'',nota:r.nota||'',por:'',_uuid:r.id};});}catch(e){console.warn('hallazgos',e);}
- try{var us=await q(N().from('usuario_entidad').select('*').eq('entidad_id',ENTIDAD_ID));usuarios=(us||[]).map(function(r){return {nombre:r.nombre||'(sin nombre)',correo:(r.user_id===UID?usuarioNombre:'—'),rol:r.rol,user_id:r.user_id};});}catch(e){console.warn('usuarios',e);}
- try{var bs=await q(N().from('bitacora').select('*').eq('entidad_id',ENTIDAD_ID).order('creado'));bitacora=(bs||[]).slice(-80).reverse().map(function(r){return {t:new Date(r.creado).toLocaleString('es-CO'),u:r.usuario||'',txt:r.accion};});}catch(e){console.warn('bitacora',e);}
- try{var dn=await q(N().from('denuncia').select('*').eq('entidad_id',ENTIDAD_ID).order('creado'));denuncias=(dn||[]).reverse().map(function(r){return {_uuid:r.id,asunto:r.asunto,detalle:r.detalle||'',contrato:r.contrato||'',anonima:!!r.anonima,contacto:r.contacto||'',estado:r.estado,t:(r.creado||'').slice(0,10)};});}catch(e){console.warn('denuncias',e);}
- try{var pl=await q(N().from('plan_auditoria').select('*').eq('entidad_id',ENTIDAD_ID).order('creado'));planAnual=(pl||[]).map(function(r){return {_uuid:r.id,anio:r.anio,tema:r.tema,riesgo:r.riesgo,periodo:r.periodo||'',responsable:r.responsable||'',estado:r.estado};});}catch(e){console.warn('plan',e);}
- try{var ev=await q(N().from('evidencia').select('*').eq('entidad_id',ENTIDAD_ID).order('creado'));evidencias=(ev||[]).map(function(r){return {_uuid:r.id,ambito:r.ambito,ref:r.ref,descripcion:r.descripcion,url:r.url||'',t:(r.creado||'').slice(0,10)};});}catch(e){console.warn('evidencia',e);}
+ try{var cs=await q(N().from('contrato').select('*').eq('entidad_id',ENTIDAD_ID).order('creado'));contratos=(cs||[]).map(mapContrato);}catch(e){window.__cargaErr.push('contratos');console.warn('contratos',e);}
+ try{var ps=await q(N().from('proyecto').select('*').eq('entidad_id',ENTIDAD_ID));var byUuid={};contratos.forEach(function(c){byUuid[c._uuid]=c.id;});(ps||[]).forEach(function(p){var key=(p.contrato_id&&byUuid[p.contrato_id])?byUuid[p.contrato_id]:('P-'+String(p.id).slice(0,6));proyectos[key]={nombre:p.nombre,fisico:p.fisico,financiero:p.financiero,_uuid:p.id,presupuesto:p.presupuesto};});}catch(e){window.__cargaErr.push('proyectos');console.warn('proyectos',e);}
+ try{var rs=await q(N().from('requisito').select('*').eq('entidad_id',ENTIDAD_ID));checklist=(rs||[]).map(function(r){return {t:r.titulo,d:r.detalle||'',req:r.obligatorio,on:r.cumplido,_uuid:r.id};});if(!checklist.length&&ROL==='control'){await sembrarRequisitos();}}catch(e){window.__cargaErr.push('requisitos');console.warn('requisitos',e);}
+ try{var cy=await q(N().from('cyber_respuesta').select('*').eq('entidad_id',ENTIDAD_ID));var guard={};(cy||[]).forEach(function(r){guard[r.pregunta]={a:r.respuesta,_uuid:r.id};});cyberQ=PREGUNTAS_CYBER.map(function(p){var g=guard[p.q]||{};return {q:p.q,m:p.m,a:g.a||'no',_uuid:g._uuid||null};});}catch(e){window.__cargaErr.push('cyber');console.warn('cyber',e);}
+ try{var hs=await q(N().from('hallazgo_seg').select('*').eq('entidad_id',ENTIDAD_ID));(hs||[]).forEach(function(r){seg[r.clave]={estado:r.estado,resp:r.responsable||'',fecha:r.fecha_limite||'',nota:r.nota||'',por:'',_uuid:r.id};});}catch(e){window.__cargaErr.push('hallazgos');console.warn('hallazgos',e);}
+ try{var us=await q(N().from('usuario_entidad').select('*').eq('entidad_id',ENTIDAD_ID));usuarios=(us||[]).map(function(r){return {nombre:r.nombre||'(sin nombre)',correo:(r.user_id===UID?usuarioNombre:'—'),rol:r.rol,user_id:r.user_id};});}catch(e){window.__cargaErr.push('usuarios');console.warn('usuarios',e);}
+ try{var bs=await q(N().from('bitacora').select('*').eq('entidad_id',ENTIDAD_ID).order('creado'));bitacora=(bs||[]).slice(-80).reverse().map(function(r){return {t:new Date(r.creado).toLocaleString('es-CO'),u:r.usuario||'',txt:r.accion};});}catch(e){window.__cargaErr.push('bitacora');console.warn('bitacora',e);}
+ try{var dn=await q(N().from('denuncia').select('*').eq('entidad_id',ENTIDAD_ID).order('creado'));denuncias=(dn||[]).reverse().map(function(r){return {_uuid:r.id,asunto:r.asunto,detalle:r.detalle||'',contrato:r.contrato||'',anonima:!!r.anonima,contacto:r.contacto||'',estado:r.estado,t:(r.creado||'').slice(0,10)};});}catch(e){window.__cargaErr.push('denuncias');console.warn('denuncias',e);}
+ try{var pl=await q(N().from('plan_auditoria').select('*').eq('entidad_id',ENTIDAD_ID).order('creado'));planAnual=(pl||[]).map(function(r){return {_uuid:r.id,anio:r.anio,tema:r.tema,riesgo:r.riesgo,periodo:r.periodo||'',responsable:r.responsable||'',estado:r.estado};});}catch(e){window.__cargaErr.push('plan');console.warn('plan',e);}
+ try{var ev=await q(N().from('evidencia').select('*').eq('entidad_id',ENTIDAD_ID).order('creado'));evidencias=(ev||[]).map(function(r){return {_uuid:r.id,ambito:r.ambito,ref:r.ref,descripcion:r.descripcion,url:r.url||'',t:(r.creado||'').slice(0,10)};});}catch(e){window.__cargaErr.push('evidencia');console.warn('evidencia',e);}
 }
 
 var REQUISITOS_STD=[['Acta de inicio firmada','De cada contrato en ejecución',true],['Pólizas vigentes (cumplimiento y calidad)','Todas las garantías al día',true],['Informe de interventoría del último corte','Periódico',true],['Soportes de cada pago (facturas y actas)','Para autorizar pagos',true],['Amortización del anticipo al día','Cuando hay anticipos',true],['Registro fotográfico del avance de obra','Obras físicas',false]];
@@ -468,7 +469,7 @@ var contratoVista='lista',contratoSel=null;
 RENDER.contratos=function(){
  if(contratoVista==='detalle')return detalleContrato();
  if(contratoVista==='form')return formContrato();
- var rows=contratos.map(function(c){var s=sevContrato(c);var pct=Math.round(c.ejecutado/c.valor*100);return '<tr class="click" onclick="verContrato(\''+c.id+'\')"><td>'+luces(s)+' <b>'+esc(c.id)+'</b><br><small class="muted">'+esc(c.obj)+'</small></td><td>'+esc(c.contratista)+'<br><small class="muted">NIT/CC '+esc(c.nitCont)+'</small></td><td class="r num">'+fmt(c.valor)+'<br><small class="muted">'+pct+'% ejecutado</small></td><td>'+(c.poliza?'<span class="badge b-ok">Sí</span>':'<span class="badge b-rojo">Falta</span>')+'</td><td>'+chip(s)+'</td><td><span class="muted">Abrir ›</span></td></tr>';}).join('');
+ var rows=contratos.map(function(c){var s=sevContrato(c);var pct=Math.round(c.ejecutado/c.valor*100);return '<tr class="click" data-cid="'+esc(c.id)+'" onclick="verContrato(this.getAttribute(\'data-cid\'))"><td>'+luces(s)+' <b>'+esc(c.id)+'</b><br><small class="muted">'+esc(c.obj)+'</small></td><td>'+esc(c.contratista)+'<br><small class="muted">NIT/CC '+esc(c.nitCont)+'</small></td><td class="r num">'+fmt(c.valor)+'<br><small class="muted">'+pct+'% ejecutado</small></td><td>'+(c.poliza?'<span class="badge b-ok">Sí</span>':'<span class="badge b-rojo">Falta</span>')+'</td><td>'+chip(s)+'</td><td><span class="muted">Abrir ›</span></td></tr>';}).join('');
  return '<div class="view-head"><div><h2>Contratos</h2><p>Toque un contrato para abrirlo y ver todo su detalle.</p></div><button class="btn btn-verde btn-sm" onclick="contratoVista=\'form\';repintar()">+ Registrar contrato</button></div>'+
   fuente('Estos contratos los <b>carga la entidad a mano</b> (en esta demostración son de ejemplo). En cada contrato verá quién lo cargó y cuándo. Las luces de color las pone Auditor-IA solo, según esos datos.')+
   '<div class="tbl-wrap"><table><thead><tr><th>Contrato</th><th>Contratista</th><th class="r">Valor</th><th>Póliza</th><th>Semáforo</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>';
@@ -488,7 +489,7 @@ function detalleContrato(){
    ((c.modalidad||c.tcont)?'<dt>Modalidad</dt><dd>'+esc(c.modalidad||'—')+'</dd><dt>Tipo</dt><dd>'+esc(c.tcont||'—')+'</dd>':'')+
    (c.repLegal&&c.repLegal!=='—'?'<dt>Representante legal</dt><dd>'+esc(c.repLegal)+(c.cedRep&&c.cedRep!=='—'?' (CC '+esc(c.cedRep)+')':'')+'</dd>':'')+
   '</dl>'+
-  '<div class="fuente mt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg><div>Cargado por <b>'+esc(c.cargadoPor)+'</b>'+(c.fecha?' el '+c.fecha:'')+'. '+(c.urlSecop?('Expediente: <a href="'+esc(c.urlSecop)+'" target="_blank" rel="noopener"><b>ver en SECOP</b></a>'):(c.doc?('Documento: <b>'+esc(c.doc)+'</b>'):'<span class="muted">sin documento adjunto</span>'))+'</div></div>'+
+  '<div class="fuente mt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg><div>Cargado por <b>'+esc(c.cargadoPor)+'</b>'+(c.fecha?' el '+c.fecha:'')+'. '+(safeUrl(c.urlSecop)?('Expediente: <a href="'+esc(safeUrl(c.urlSecop))+'" target="_blank" rel="noopener"><b>ver en SECOP</b></a>'):(c.doc?('Documento: <b>'+esc(c.doc)+'</b>'):'<span class="muted">sin documento adjunto</span>'))+'</div></div>'+
   (p?'<div class="mt"><div style="font-size:12px;color:var(--suave);font-weight:700">AVANCE FÍSICO '+p.fisico+'% · FINANCIERO '+p.financiero+'%</div><div class="bar"><i class="fis" style="width:'+p.fisico+'%"></i></div><div class="bar"><i class="fin" style="width:'+p.financiero+'%"></i></div></div>':'')+
   '</div>'+
   '<div class="card mb"><div class="panel"><h3>Alertas de este contrato</h3></div>'+alertas+'</div>'+
@@ -528,12 +529,15 @@ function cobroBanner(est){var rojo=est.key==='cerrada';var bg=rojo?'#B42318':'#B
 function pantallaBloqueo(est){
  return '<div class="card panel" style="text-align:center;padding:40px 22px"><div style="font-size:40px">🔒</div><h2 style="margin:10px 0 6px">Acceso cerrado por falta de pago</h2><p class="muted" style="max-width:520px;margin:0 auto 14px">'+esc(est.msg)+' Para reactivarlo, realice el pago con Bold. Apenas Bold confirme, el acceso se restablece de inmediato y toda su información sigue intacta.</p><div class="row-inline" style="justify-content:center;gap:10px"><button class="btn btn-primary" style="width:auto" onclick="pagarBold()">Pagar ahora con Bold</button><a class="btn btn-verde" style="width:auto;display:inline-flex;align-items:center;justify-content:center" href="https://wa.me/573044375758" target="_blank" rel="noopener">Hablar por WhatsApp</a></div><p class="muted" style="font-size:12px;margin-top:14px">Soporte: soporte@skynetgenesis.com · WhatsApp 3044375758</p></div>';
 }
+function bannerCargaErr(){var ls=(window.__cargaErr||[]).join(', ');return '<div style="background:#B42318;color:#fff;border-radius:12px;padding:12px 16px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.12)"><b>⚠️ No se pudieron cargar algunos datos</b><div style="font-size:13px;opacity:.95;margin-top:3px">Falló la carga de: '+esc(ls)+'. Lo que ve puede estar incompleto; esto NO significa que la entidad esté «en orden». <button class="btn btn-sm" style="width:auto;background:#fff;color:#B42318;font-weight:700;margin-left:6px" onclick="recargarDatos()">Reintentar</button> o vuelva a iniciar sesión.</div></div>';}
+async function recargarDatos(){try{await cargarDatos();}catch(e){}repintar();}
 function vistaConCobro(id){
  var est={key:'activa'};try{est=estadoPago();}catch(e){}
+ var be=(!DEMO&&window.__cargaErr&&window.__cargaErr.length)?bannerCargaErr():'';
  var mostrar=(!DEMO&&!SUPER&&(est.key==='aviso'||est.key==='cerrada'));
  var banner=mostrar?cobroBanner(est):'';
- if(!DEMO&&!SUPER&&est.key==='cerrada'&&id!=='admin'){return banner+pantallaBloqueo(est);}
- return banner+RENDER[id]();
+ if(!DEMO&&!SUPER&&est.key==='cerrada'&&id!=='admin'){return be+banner+pantallaBloqueo(est);}
+ return be+banner+RENDER[id]();
 }
 function repintar(){document.getElementById('views').innerHTML=vistaConCobro(vista);window.scrollTo({top:0,behavior:'smooth'});}
 
@@ -562,7 +566,7 @@ RENDER.banderas=function(){
 
 RENDER.interventoria=function(){
  var faltan=checklist.filter(function(x){return x.req&&!x.on;}).length;
- var items=checklist.map(function(x,i){return '<li><button class="chk'+(x.on?' on':'')+'" onclick="toggleChk('+i+')" aria-label="marcar">'+(x.on?'✓':'')+'</button><div class="ct">'+x.t+(x.req?' <span class="req">*</span>':'')+'<small>'+x.d+'</small></div></li>';}).join('');
+ var items=checklist.map(function(x,i){return '<li><button class="chk'+(x.on?' on':'')+'" onclick="toggleChk('+i+')" aria-label="marcar">'+(x.on?'✓':'')+'</button><div class="ct">'+esc(x.t)+(x.req?' <span class="req">*</span>':'')+'<small>'+esc(x.d)+'</small></div></li>';}).join('');
  return '<div class="view-head"><div><h2>Interventoría y supervisión</h2><p>Lista de verificación. Los marcados con <span class="req">*</span> son obligatorios. Toque la casilla para marcar o desmarcar; se guarda al instante.</p></div></div>'+
   fuente('Esta lista la diligencia la interventoría. Cuando un requisito obligatorio queda sin cumplir, Auditor-IA crea solo una alerta en Hallazgos.')+
   (faltan?'<div class="card panel mb" style="background:var(--amarillo-bg);border-color:#EAD9A6"><b>⚠️ '+faltan+' requisito(s) obligatorio(s) sin cumplir.</b><div class="sub" style="margin:4px 0 0">No deberían hacerse más pagos hasta completarlos.</div></div>':'')+
@@ -695,6 +699,7 @@ function estadoPago(){var hoy=new Date(hoyISO+'T00:00:00');var ph=new Date(EMPRE
 function guardarPago(){var v=document.getElementById('pagHasta').value;if(v){EMPRESA.pagadoHasta=v;log('Actualizó "Pagado hasta" a '+v);toast('✓ Fecha actualizada. Acceso restablecido.');repintar();}}
 
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function safeUrl(u){u=String(u==null?'':u).trim();return /^https?:\/\//i.test(u)?u:'';}
 function finDeMes(){var d=new Date();var f=new Date(d.getFullYear(),d.getMonth()+1,0);return f.toISOString().slice(0,10);}
 var _tt;function toast(m,tipo){var t=document.getElementById('toast');if(!t)return;var s=String(m==null?'':m);var err=tipo==='error';var ok=tipo==='ok'||(tipo===undefined&&/^✓/.test(s));t.classList.toggle('t-err',err);t.classList.toggle('t-ok',ok&&!err);var ic=err?'<path d="M18 6 6 18M6 6l12 12"/>':ok?'<path d="M20 6L9 17l-5-5"/>':'<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4"/>';t.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'+ic+'</svg><span>'+esc(s)+'</span>';t.classList.add('show');clearTimeout(_tt);_tt=setTimeout(function(){t.classList.remove('show');},4200);}
 
@@ -736,9 +741,10 @@ async function agregarUsuario(){var n=gv('u_nom').trim(),c=gv('u_cor').trim(),r=
  catch(e){toast('No se pudo: '+trad(e),'error');}
 }
 function quitarUsuario(i){if(DEMO){var u=usuarios[i];usuarios.splice(i,1);log('Quitó usuario '+(u?u.nombre:''));toast('Usuario quitado');repintar();return;}toast('Para retirar a un usuario, escríbanos a soporte@skynetgenesis.com. (La gestión se hace con códigos de acceso.)');}
-function setParam(k,v){if(k==='numEnt'){EMPRESA.numEnt=Math.max(1,parseInt(v||'1'));}else{EMPRESA[k]=v;if(k==='alcance'&&v==='varias'&&(!EMPRESA.numEnt||EMPRESA.numEnt<1))EMPRESA.numEnt=5;}if(k==='nombre'){var en=document.getElementById('empName');if(en)en.textContent=v;}
- if(!DEMO&&ENTIDAD_ID&&(k==='nombre'||k==='nit'||k==='tipo')){var patch={};patch[k]=v;q(N().from('entidad').update(patch).eq('id',ENTIDAD_ID)).catch(function(e){toast('No se pudo guardar: '+trad(e),'error');});}
- log('Parametrización: '+k+' = '+v);toast('✓ Parametrización actualizada');repintar();
+async function setParam(k,v){if(k==='numEnt'){EMPRESA.numEnt=Math.max(1,parseInt(v||'1'));}else{EMPRESA[k]=v;if(k==='alcance'&&v==='varias'&&(!EMPRESA.numEnt||EMPRESA.numEnt<1))EMPRESA.numEnt=5;}if(k==='nombre'){var en=document.getElementById('empName');if(en)en.textContent=v;}
+ log('Parametrización: '+k+' = '+v);
+ if(!DEMO&&ENTIDAD_ID&&(k==='nombre'||k==='nit'||k==='tipo')){var patch={};patch[k]=v;try{await q(N().from('entidad').update(patch).eq('id',ENTIDAD_ID));toast('✓ Guardado');}catch(e){toast('No se pudo guardar: '+trad(e),'error');}repintar();return;}
+ toast('✓ Parametrización actualizada');repintar();
 }
 function estadoPago(){var hoy=new Date(hoyISO+'T00:00:00');
  if(EMPRESA.pruebaHasta&&!EMPRESA.pagadoHasta){var pr=new Date(EMPRESA.pruebaHasta+'T00:00:00');if(hoy<=pr){var dd=Math.ceil((pr-hoy)/86400000);return {key:'activa',label:'Prueba gratis',msg:'Prueba gratuita activa. Vence el '+EMPRESA.pruebaHasta+' ('+dd+' día(s)). Pague con Bold para continuar sin interrupción.'};}}
@@ -756,7 +762,7 @@ async function _boldFirmarYpagar(plan,empresa,meses){
  try{var r=await fetch(url);var d=await r.json();if(!d||!d.ok){toast('No se pudo iniciar el pago'+(d&&d.error?' ('+d.error+')':'')+'. Intente de nuevo.','error');return;}toast('Abriendo la pasarela de Bold…');_boldAbrir(d);}
  catch(e){toast('No se pudo conectar con el sistema de pagos: '+e,'error');}
 }
-function pagarBold(){if(DEMO){toast('Esto es una demostración: no se cobra nada. En producción abre la pasarela de Bold.');return;}if(!ENTIDAD_ID){toast('Primero active su entidad.');return;}log('Abrió el pago con Bold ('+planActual()+')');_boldFirmarYpagar('auditor-ia:'+planActual(),ENTIDAD_ID,1);}
+function pagarBold(){if(DEMO){toast('Esto es una demostración: no se cobra nada. En producción abre la pasarela de Bold.');return;}if(!ENTIDAD_ID){toast('Primero active su entidad.');return;}if(EMPRESA.alcance==='varias'){toast('El plan multientidad se activa por acuerdo con SkyNet Genesis: escríbanos por WhatsApp 3044375758 o a contacto@skynetgenesis.com.','ok');log('Solicitó activar plan multientidad (se atiende por acuerdo)');return;}log('Abrió el pago con Bold ('+planActual()+')');_boldFirmarYpagar('auditor-ia:'+planActual(),ENTIDAD_ID,1);}
 function pagoPruebaBold(){if(DEMO){toast('Esto es una demostración: no se cobra nada.');return;}if(!SUPER){toast('Solo el superadministrador puede hacer el pago de prueba.');return;}log('Superadmin: inició el pago de prueba de $1.000');_boldFirmarYpagar('auditor-ia:prueba','plataforma',1);}
 
 /* ---------- Superadmin: crear entidad ---------- */
@@ -819,7 +825,7 @@ RENDER.usuarios=function(){
 function efis(id,v){return '<div class="row-inline no-print" style="margin-top:6px;align-items:center"><span style="font-size:12px;color:var(--suave)">Corregir físico:</span><input type="number" min="0" max="100" data-key="'+esc(id)+'" value="'+v+'" style="max-width:90px"><button class="btn btn-verde btn-sm" onclick="setFisico(this)">Guardar</button></div>';}
 async function setFisico(btn){var inp=btn.parentElement.querySelector('input');var key=inp.getAttribute('data-key');var p=proyectos[key];if(!p)return;var v=Math.max(0,Math.min(100,parseInt(inp.value||'0')||0));
  if(DEMO){p.fisico=v;log('Avance físico de '+key+' = '+v+'%');toast('✓ Avance físico actualizado');repintar();return;}
- try{if(p._uuid){await q(N().from('proyecto').update({fisico:v}).eq('id',p._uuid));}p.fisico=v;log('Avance físico de '+key+' = '+v+'%');toast('✓ Avance físico actualizado');repintar();}
+ try{if(!p._uuid){toast('No se pudo guardar: recargue la página e intente de nuevo.','error');return;}await q(N().from('proyecto').update({fisico:v}).eq('id',p._uuid));p.fisico=v;log('Avance físico de '+key+' = '+v+'%');toast('✓ Avance físico actualizado');repintar();}
  catch(e){toast('No se pudo guardar: '+trad(e),'error');}
 }
 
@@ -948,7 +954,7 @@ function jsq(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"
 /* ---------- Evidencia (enlaces y soportes) ---------- */
 function evidenciaCard(ambito,ref){
  var evs=evidencias.filter(function(e){return e.ambito===ambito&&e.ref===ref;});
- var rows=evs.length?evs.map(function(e){return '<div class="bit-row"><div><b>'+esc(e.descripcion)+'</b>'+(e.url?' — <a href="'+esc(e.url)+'" target="_blank" rel="noopener">abrir enlace</a>':'')+'<div class="meta" style="font-size:11.5px">'+(e.t||'')+'</div></div><button class="btn btn-ghost btn-sm" onclick="quitarEvidencia(\''+e._uuid+'\')">Quitar</button></div>';}).join(''):'<div class="bit-row muted">Sin evidencia adjunta.</div>';
+ var rows=evs.length?evs.map(function(e){return '<div class="bit-row"><div><b>'+esc(e.descripcion)+'</b>'+(safeUrl(e.url)?' — <a href="'+esc(safeUrl(e.url))+'" target="_blank" rel="noopener">abrir enlace</a>':'')+'<div class="meta" style="font-size:11.5px">'+(e.t||'')+'</div></div><button class="btn btn-ghost btn-sm" onclick="quitarEvidencia(\''+e._uuid+'\')">Quitar</button></div>';}).join(''):'<div class="bit-row muted">Sin evidencia adjunta.</div>';
  var fid='ev_'+slug(ambito+'_'+ref);
  return '<div class="card panel no-print" style="margin-top:14px"><h3>Evidencia y soportes</h3><div class="sub">Adjunte el enlace a la prueba (acta, foto en Drive, informe, factura). Queda para el informe y la auditoría.</div>'+rows+
   '<div class="form-grid mt"><div class="field"><label>Descripción</label><input id="'+fid+'_d" placeholder="Ej. Acta de obra del 30 de septiembre"></div><div class="field"><label>Enlace (opcional)</label><input id="'+fid+'_u" placeholder="https://..."></div></div>'+
@@ -1029,12 +1035,13 @@ async function quitarPlan(id){
 }
 
 /* ---------- Multientidad (consolidado) ---------- */
-var MULTI=null;
+var MULTI=null,multiErr=false;
 RENDER.multientidad=function(){
  if(!(SUPER||EMPRESA.alcance==='varias')){
   return '<div class="view-head"><div><h2>Multientidad</h2><p>Vista consolidada para órganos de control que vigilan varias entidades.</p></div></div>'+fuente('Esta vista es para contralorías, personerías u oficinas que auditan <b>varias entidades</b>. Su cuenta está configurada para una sola; si audita varias, actívelo en Parametrización → Alcance.')+'<div class="card panel"><p class="muted">Sin entidades adicionales para consolidar.</p></div>';
  }
  if(MULTI===null){cargarMultientidad();return '<div class="view-head"><div><h2>Multientidad</h2></div></div><div class="card panel"><p class="sub">Cargando entidades…</p></div>';}
+ if(multiErr){return '<div class="view-head"><div><h2>Multientidad</h2></div></div><div class="card panel" style="border:1px solid #F3C9C3;background:var(--rojo-bg)"><b>No se pudo cargar el consolidado.</b><div class="sub" style="margin-top:4px">Hubo un problema al leer las entidades; no es que no haya ninguna. <button class="btn btn-sm" style="width:auto" onclick="multiErr=false;MULTI=null;repintar()">Reintentar</button></div></div>';}
  var tot=MULTI.reduce(function(s,e){return s+e.valor;},0);
  var rows=MULTI.map(function(e){return '<tr><td><b>'+esc(e.nombre)+'</b><br><small class="muted">'+esc(e.tipo||'')+'</small></td><td class="num">'+e.n+'</td><td class="r num">'+fmt(e.valor)+'</td><td class="r num">'+(e.riesgo?fmt(e.riesgo):'$0')+'</td></tr>';}).join('');
  return '<div class="view-head"><div><h2>Multientidad — consolidado</h2><p>Todas las entidades que usted vigila, en una sola mirada.</p></div></div>'+
@@ -1043,6 +1050,7 @@ RENDER.multientidad=function(){
   '<div class="tbl-wrap"><table><thead><tr><th>Entidad</th><th>Contratos</th><th class="r">Valor</th><th class="r">En riesgo</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 };
 async function cargarMultientidad(){
+ multiErr=false;
  if(DEMO){MULTI=[{nombre:EMPRESA.nombre,tipo:EMPRESA.tipo,n:contratos.length,valor:contratos.reduce(function(s,c){return s+c.valor;},0),riesgo:0}];repintar();return;}
  try{
   var ents=await q(N().from('entidad').select('*'));ents=ents||[];
@@ -1053,7 +1061,7 @@ async function cargarMultientidad(){
   ps.forEach(function(p){var a=agg[p.entidad_id];if(a){var d=(p.financiero-p.fisico);if(d>=12)a.riesgo+=Math.round((+p.presupuesto||0)*d/100);}});
   MULTI=Object.keys(agg).map(function(k){return agg[k];}).sort(function(a,b){return b.valor-a.valor;});
   repintar();
- }catch(e){MULTI=[];repintar();}
+ }catch(e){MULTI=[];multiErr=true;repintar();}
 }
 </script>
 
